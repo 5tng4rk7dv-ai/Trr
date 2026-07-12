@@ -1,14 +1,147 @@
-# A fast, small, safe, gradually typed embeddable scripting language derived from Lua
-#
-# https://github.com/luau-lang/luau
-# https://luau.org/
+local P, R, PL, C = game:GetService("Players"), game:GetService("RunService"), game:GetService("Players").LocalPlayer, workspace.CurrentCamera
 
-# Code coverage
-coverage.out
+-- GUI Kurulumu (Güvenli ve Mobil Uyumlu)
+local G = Instance.new("ScreenGui", PL:WaitForChild("PlayerGui"))
+G.IgnoreGuiInset = true
+G.ResetOnSpawn = false -- Öldüğünde menü silinmez
 
-# Profiling
-profile.out
-profile.svg
+-- Akıllı Menü Açma/Kapama Butonu
+local toggleBtn = Instance.new("TextButton", G)
+toggleBtn.Size = UDim2.new(0, 90, 0, 45)
+toggleBtn.Position = UDim2.new(0, 15, 0, 150)
+toggleBtn.Text = "KAPAT"
+toggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.TextSize = 18
+toggleBtn.ZIndex = 10
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
 
-# Time trace
-trace.json
+-- Ana Panel
+local F = Instance.new("ScrollingFrame", G)
+F.Size = UDim2.new(0, 240, 0, 240) -- Boyut gereksiz özellikler kalktığı için küçültüldü
+F.Position = UDim2.new(0, 15, 0, 205)
+F.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+F.ScrollBarThickness = 4
+F.ZIndex = 9
+Instance.new("UICorner", F).CornerRadius = UDim.new(0, 10)
+
+local layout = Instance.new("UIListLayout", F)
+layout.Padding = UDim.new(0, 6)
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local S = {Fly = false, ESP = false, Aimbot = false, Speed = 50}
+local isOpen = true
+
+-- Aç/Kapat Fonksiyonu
+toggleBtn.MouseButton1Click:Connect(function()
+    isOpen = not isOpen
+    F.Visible = isOpen
+    if isOpen then
+        toggleBtn.Text = "KAPAT"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    else
+        toggleBtn.Text = "AÇ"
+        toggleBtn.BackgroundColor3 = Color3.fromRGB(50, 180, 50)
+    end
+end)
+
+-- Güvenli Buton Oluşturucu
+local function T(name, key)
+    local btn = Instance.new("TextButton", F)
+    btn.Size = UDim2.new(0, 210, 0, 40)
+    btn.Text = name .. " [KAPALI]"
+    btn.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.SourceSans
+    btn.TextSize = 16
+    btn.ZIndex = 9
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    
+    btn.MouseButton1Click:Connect(function()
+        S[key] = not S[key]
+        btn.Text = S[key] and name .. " [AÇIK]" or name .. " [KAPALI]"
+        btn.BackgroundColor3 = S[key] and Color3.fromRGB(0, 120, 255) or Color3.fromRGB(50, 50, 50)
+    end)
+end
+
+-- Sadece Güvenli Özellikler Eklendi
+T("Fly (Güvenli Uçma)", "Fly")
+T("Gökkuşağı ESP", "ESP")
+T("Aimbot (Kilitlenme)", "Aimbot")
+
+-- Güvenli Hız Ayarı Butonu (Max 75 Hız Limiti)
+local sliderBar = Instance.new("TextButton", F)
+sliderBar.Size = UDim2.new(0, 210, 0, 40)
+sliderBar.Text = "Uçuş Hızı: 50"
+sliderBar.BackgroundColor3 = Color3.fromRGB(70, 70, 70)
+sliderBar.TextColor3 = Color3.new(1, 1, 1)
+sliderBar.Font = Enum.Font.SourceSansBold
+sliderBar.TextSize = 16
+sliderBar.ZIndex = 9
+Instance.new("UICorner", sliderBar).CornerRadius = UDim.new(0, 6)
+
+sliderBar.MouseButton1Click:Connect(function()
+    -- Hız döngüsü: 25 -> 50 -> 75 -> 25 (Hile korumasına yakalanmamak için limitli)
+    if S.Speed == 25 then S.Speed = 50
+    elseif S.Speed == 50 then S.Speed = 75
+    else S.Speed = 25 end
+    sliderBar.Text = "Uçuş Hızı: " .. S.Speed
+end)
+
+-- Çökme ve Tespit Engelleme Döngüsü
+R.RenderStepped:Connect(function()
+    pcall(function()
+        -- Güvenli Uçma Modu
+        if S.Fly and PL.Character and PL.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = PL.Character.HumanoidRootPart
+            local vel = C.CFrame.LookVector * S.Speed
+            hrp.Velocity = Vector3.new(vel.X, 0, vel.Z)
+            
+            local bv = hrp:FindFirstChild("FlyBV") or Instance.new("BodyVelocity", hrp)
+            bv.Name = "FlyBV"
+            bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+            bv.Velocity = Vector3.new(0, 0, 0) -- Havada asılı kalma tespiti engeller
+        elseif PL.Character and PL.Character:FindFirstChild("HumanoidRootPart") and PL.Character.HumanoidRootPart:FindFirstChild("FlyBV") then
+            PL.Character.HumanoidRootPart.FlyBV:Destroy()
+        end
+
+        -- Güvenli Aimbot (Kamera Tabanlı - Bellek Değiştirmez)
+        if S.Aimbot then
+            local target = nil
+            local maxDist = 999
+            for _, p in pairs(P:GetPlayers()) do
+                if p ~= PL and p.Character and p.Character:FindFirstChild("Head") then
+                    local pos, onScreen = C:WorldToViewportPoint(p.Character.Head.Position)
+                    local distance = (Vector2.new(pos.X, pos.Y) - Vector2.new(C.ViewportSize.X/2, C.ViewportSize.Y/2)).Magnitude
+                    if onScreen and distance < maxDist then 
+                        maxDist = distance
+                        target = p.Character.Head 
+                    end
+                end
+            end
+            if target then 
+                -- Karakterin CFrame'ini bozmadan sadece kamerayı çevirir (En güvenli yöntem)
+                C.CFrame = CFrame.new(C.CFrame.Position, target.Position) 
+            end
+        end
+
+        -- Rainbow ESP (Karakter Dosyalarına Zarar Vermez)
+        for _, p in pairs(P:GetPlayers()) do
+            if p ~= PL and p.Character then
+                local h = p.Character:FindFirstChild("Highlight")
+                if S.ESP then
+                    if not h then h = Instance.new("Highlight", p.Character) end
+                    h.Enabled = true
+                    h.FillColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+                    h.OutlineColor = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+                    h.FillTransparency = 0.5
+                elseif h then 
+                    h:Destroy() 
+                end
+            end
+        end
+    end)
+end)
+
+
