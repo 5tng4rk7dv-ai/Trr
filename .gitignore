@@ -1,3 +1,4 @@
+script.lua
 local P, R, PL, C = game:GetService("Players"), game:GetService("RunService"), game:GetService("Players").LocalPlayer, workspace.CurrentCamera
 
 -- GUI Kurulumu (Güvenli ve Mobil Uyumlu)
@@ -143,5 +144,3 @@ R.RenderStepped:Connect(function()
         end
     end)
 end)
-
-
